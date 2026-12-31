@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 URL = "https://www.hsnstore.com/marcas/sport-series/evowhey-protein"
 FORMATO_BUSCADO = "2kg"
 SABOR_BUSCADO = "vainilla"
-PRECIO_OBJETIVO = 55.00  # Cambia este valor al precio máximo que quieres pagar
+PRECIO_OBJETIVO = 55.00
 
 EMAIL_DESTINO = os.environ["EMAIL_DESTINO"]
 EMAIL_REMITENTE = os.environ["EMAIL_REMITENTE"]
@@ -20,51 +20,65 @@ def normalizar(texto: str) -> str:
     return re.sub(r"\s+", "", texto.lower())
 
 
+def extraer_objeto_json(texto: str, clave: str) -> dict | None:
+    """Extrae un objeto JSON completo respetando llaves anidadas."""
+    match = re.search(rf'"{clave}"\s*:\s*\{{', texto)
+    if not match:
+        match = re.search(rf"{clave}\s*=\s*\{{", texto)
+    if not match:
+        return None
+    inicio = match.end() - 1
+    decoder = json.JSONDecoder()
+    try:
+        obj, _ = decoder.raw_decode(texto[inicio:])
+        return obj
+    except json.JSONDecodeError as e:
+        print(f"Error decodificando {clave}: {e}")
+        return None
+
+
 def obtener_precios_variantes(url: str) -> list[dict]:
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         ),
         "Accept-Language": "es-ES,es;q=0.9",
     }
     resp = requests.get(url, headers=headers, timeout=20)
+    print(f"HTTP Status: {resp.status_code} | Longitud HTML: {len(resp.text)}")
     resp.raise_for_status()
     html = resp.text
 
-    # Extraer el bloque JSON de configuración de variantes de Magento
-    match = re.search(r'"jsonConfig"\s*:\s*(\{.*?\})\s*,\s*"', html, re.DOTALL)
-    if not match:
-        match = re.search(r"spConfig\s*=\s*(\{.*?\});", html, re.DOTALL)
+    # 1. Intentar con jsonConfig o spConfig usando raw_decode
+    config = extraer_objeto_json(html, "jsonConfig") or extraer_objeto_json(html, "spConfig")
 
     resultados = []
-    if match:
-        try:
-            config = json.loads(match.group(1))
-            precios = config.get("optionPrices", {})
-            atributos = config.get("attributes", {})
+    if config:
+        print("Se encontró bloque de configuración Magento.")
+        precios = config.get("optionPrices", {})
+        atributos = config.get("attributes", {})
 
-            id_a_etiqueta = {}
-            for attr in atributos.values():
-                for opt in attr.get("options", []):
-                    id_a_etiqueta[str(opt["id"])] = opt["label"]
+        id_a_etiqueta = {}
+        for attr in atributos.values():
+            for opt in attr.get("options", []):
+                id_a_etiqueta[str(opt["id"])] = opt["label"]
 
-            for prod_id, attr_map in config.get("index", {}).items():
-                etiquetas = [id_a_etiqueta.get(str(val), "") for val in attr_map.values()]
-                precio_final = precios.get(prod_id, {}).get("finalPrice", {}).get("amount")
-                if precio_final is not None:
-                    resultados.append(
-                        {
-                            "variante": " - ".join(filter(None, etiquetas)),
-                            "precio": float(precio_final),
-                        }
-                    )
-            if resultados:
-                return resultados
-        except (json.JSONDecodeError, KeyError, TypeError):
-            pass
+        for prod_id, attr_map in config.get("index", {}).items():
+            etiquetas = [id_a_etiqueta.get(str(val), "") for val in attr_map.values()]
+            precio_final = precios.get(prod_id, {}).get("finalPrice", {}).get("amount")
+            if precio_final is not None:
+                resultados.append(
+                    {
+                        "variante": " - ".join(filter(None, etiquetas)),
+                        "precio": float(precio_final),
+                    }
+                )
+        if resultados:
+            return resultados
 
-    # Alternativa de respaldo si cambia la estructura del JSON
+    # 2. Fallback: revisar etiquetas HTML visibles
+    print("No se extrajeron variantes del JSON. Probando fallback HTML...")
     soup = BeautifulSoup(html, "html.parser")
     for item in soup.select("[data-price-amount]"):
         try:
@@ -101,6 +115,10 @@ def enviar_alerta(coincidencias: list[dict]) -> None:
 
 if __name__ == "__main__":
     variantes = obtener_precios_variantes(URL)
+    print(f"Total variantes extraídas: {len(variantes)}")
+    for v in variantes[:10]:
+        print("  Muestra:", v)
+
     coincidencias = [
         v
         for v in variantes
@@ -114,6 +132,3 @@ if __name__ == "__main__":
         enviar_alerta(coincidencias)
     else:
         print("No hay variantes por debajo del precio objetivo.")
-        for v in variantes:
-            if FORMATO_BUSCADO in normalizar(v["variante"]) and SABOR_BUSCADO in normalizar(v["variante"]):
-                print(f"Precio actual detectado: {v['variante']} -> {v['precio']:.2f} €")
