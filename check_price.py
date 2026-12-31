@@ -22,6 +22,14 @@ PRODUCTOS = [
         "exacto": True,  # <-- Cambiado de False a True
         "precio_objetivo": 55.00,
     },
+    {
+        "nombre": "Crema de arroz (3Kg, Sin sabor)",
+        "url": "https://www.hsnstore.com/marcas/food-series/crema-de-arroz-1kg-sin-sabor",
+        "formato": "3kg",
+        "sabor": "sin sabor",
+        "exacto": False,
+        "precio_objetivo": 14.50,  # Cámbialo al precio que quieras esperar (ej. 13.50)
+    },
 ]
 
 EMAIL_DESTINO = os.environ["EMAIL_DESTINO"]
