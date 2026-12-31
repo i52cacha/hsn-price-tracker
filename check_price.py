@@ -12,18 +12,16 @@ headers = {
 
 resp = requests.get(URL, headers=headers, timeout=20)
 html = resp.text
-print(f"HTTP: {resp.status_code} | Longitud: {len(html)}")
 
-# 1. Buscar apariciones de 54.99 o 54,99 en el HTML
-matches_precio = list(re.finditer(r"54[.,]99", html))
-print(f"\nApariciones de '54.99'/'54,99': {len(matches_precio)}")
-for i, m in enumerate(matches_precio[:5]):
-    inicio = max(0, m.start() - 180)
-    fin = min(len(html), m.end() + 180)
-    fragmento = html[inicio:fin].replace("\n", " ")
-    print(f"  [{i+1}] ...{fragmento}...")
+print("=== 1. Muestra alrededor de 'optionPrices' ===")
+m = re.search(r"optionPrices", html)
+if m:
+    inicio = max(0, m.start() - 200)
+    fin = min(len(html), m.end() + 400)
+    print(html[inicio:fin].replace("\n", " "))
 
-# 2. Buscar si aparecen los bloques típicos de datos estructurados
-for clave in ["application/ld+json", "optionPrices", "finalPrice", "Vainilla", "vanilla", "2Kg", "2kg"]:
-    count = len(re.findall(re.escape(clave), html, re.IGNORECASE))
-    print(f"Clave '{clave}': {count} apariciones")
+print("\n=== 2. Muestra alrededor de 'finalPrice' ===")
+for i, mf in enumerate(list(re.finditer(r"finalPrice", html))[:3]):
+    inicio = max(0, mf.start() - 80)
+    fin = min(len(html), mf.end() + 120)
+    print(f"[{i+1}]", html[inicio:fin].replace("\n", " "))
