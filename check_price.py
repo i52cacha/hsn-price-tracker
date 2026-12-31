@@ -5,10 +5,22 @@ import smtplib
 from email.message import EmailMessage
 import requests
 
-URL = "https://www.hsnstore.com/marcas/sport-series/evowhey-protein"
-FORMATO_BUSCADO = "2kg"
-SABOR_BUSCADO = "vainilla"
-PRECIO_OBJETIVO = 55.00
+PRODUCTOS = [
+    {
+        "nombre": "Evowhey Protein (2Kg, Vainilla)",
+        "url": "https://www.hsnstore.com/marcas/sport-series/evowhey-protein",
+        "formato": "2kg",
+        "sabor": "vainilla",
+        "precio_objetivo": 55.00,
+    },
+    {
+        "nombre": "Evowhey Protein Sin Edulcorantes (2Kg, Vainilla - Sin edulcorantes)",
+        "url": "https://www.hsnstore.com/marcas/sport-series/evowhey-protein-sin-edulcorantes",
+        "formato": "2kg",
+        "sabor": "vainilla - sin edulcorantes",
+        "precio_objetivo": 55.00,
+    },
+]
 
 EMAIL_DESTINO = os.environ["EMAIL_DESTINO"]
 EMAIL_REMITENTE = os.environ["EMAIL_REMITENTE"]
@@ -16,13 +28,12 @@ EMAIL_PASSWORD = os.environ["EMAIL_PASSWORD"]
 
 
 def normalizar(texto: str) -> str:
-    return re.sub(r"\s+", "", texto.lower())
+    return re.sub(r"[\s\-]+", "", texto.lower())
 
 
 def extraer_objeto_envolvente(html: str, pos_clave: int) -> dict | None:
     """Retrocede buscando el '{' de apertura que contiene 'optionPrices' y decodifica el JSON."""
     decoder = json.JSONDecoder()
-    # Buscar posibles llaves '{' hacia atrás (en un rango razonable)
     limite = max(0, pos_clave - 200000)
     pos = pos_clave
     while pos > limite:
@@ -95,19 +106,20 @@ def obtener_precios_variantes(url: str) -> list[dict]:
     return resultados
 
 
-def enviar_alerta(coincidencias: list[dict]) -> None:
-    precio_min = min(c["precio"] for c in coincidencias)
-    lineas = [f"- {c['variante']}: {c['precio']:.2f} €" for c in coincidencias]
-    cuerpo = (
-        f"¡Alerta de precio en HSN!\n\n"
-        f"Se ha detectado Evowhey Protein ({FORMATO_BUSCADO}, {SABOR_BUSCADO}) "
-        f"por debajo o igual a tu objetivo ({PRECIO_OBJETIVO:.2f} €):\n\n"
-        + "\n".join(lineas)
-        + f"\n\nEnlace directo: {URL}"
-    )
+def enviar_alerta(alertas: list[dict]) -> None:
+    secciones = []
+    for alerta in alertas:
+        lineas = [f"  - {c['variante']}: {c['precio']:.2f} €" for c in alerta["coincidencias"]]
+        secciones.append(
+            f"{alerta['nombre']} (objetivo <= {alerta['precio_objetivo']:.2f} €):\n"
+            + "\n".join(lineas)
+            + f"\n  Enlace: {alerta['url']}"
+        )
+
+    cuerpo = "¡Alerta de precios en HSN!\n\n" + "\n\n".join(secciones)
 
     msg = EmailMessage()
-    msg["Subject"] = f"HSN Alerta: Evowhey 2Kg Vainilla a {precio_min:.2f} €"
+    msg["Subject"] = f"HSN Alerta: {len(alertas)} producto(s) por debajo del objetivo"
     msg["From"] = EMAIL_REMITENTE
     msg["To"] = EMAIL_DESTINO
     msg.set_content(cuerpo)
@@ -118,26 +130,42 @@ def enviar_alerta(coincidencias: list[dict]) -> None:
 
 
 if __name__ == "__main__":
-    variantes = obtener_precios_variantes(URL)
-    print(f"Total variantes extraídas: {len(variantes)}")
+    alertas_a_enviar = []
 
-    objetivo_lista = [
-        v
-        for v in variantes
-        if FORMATO_BUSCADO in normalizar(v["variante"])
-        and SABOR_BUSCADO in normalizar(v["variante"])
-    ]
-    print(
-        f"Variantes que coinciden con '{FORMATO_BUSCADO}' + '{SABOR_BUSCADO}': {len(objetivo_lista)}"
-    )
-    for v in objetivo_lista:
-        print(f"  -> {v['variante']} (ID {v['id']}): {v['precio']:.2f} €")
+    for prod in PRODUCTOS:
+        print(f"\n=== Revisando: {prod['nombre']} ===")
+        variantes = obtener_precios_variantes(prod["url"])
+        print(f"Total variantes extraídas: {len(variantes)}")
 
-    coincidencias = [v for v in objetivo_lista if v["precio"] <= PRECIO_OBJETIVO]
+        formato_norm = normalizar(prod["formato"])
+        sabor_norm = normalizar(prod["sabor"])
 
-    if coincidencias:
-        print("¡Precio objetivo alcanzado! Enviando correo...")
-        enviar_alerta(coincidencias)
+        objetivo_lista = [
+            v
+            for v in variantes
+            if formato_norm in normalizar(v["variante"])
+            and sabor_norm in normalizar(v["variante"])
+        ]
+        print(f"Coincidencias de variante: {len(objetivo_lista)}")
+        for v in objetivo_lista:
+            print(f"  -> {v['variante']} (ID {v['id']}): {v['precio']:.2f} €")
+
+        coincidencias = [
+            v for v in objetivo_lista if v["precio"] <= prod["precio_objetivo"]
+        ]
+        if coincidencias:
+            alertas_a_enviar.append(
+                {
+                    "nombre": prod["nombre"],
+                    "url": prod["url"],
+                    "precio_objetivo": prod["precio_objetivo"],
+                    "coincidencias": coincidencias,
+                }
+            )
+
+    if alertas_a_enviar:
+        print("\n¡Precio objetivo alcanzado! Enviando correo...")
+        enviar_alerta(alertas_a_enviar)
         print("Correo enviado correctamente.")
     else:
-        print("No hay variantes por debajo del precio objetivo.")
+        print("\nNingún producto está por debajo de su precio objetivo.")
