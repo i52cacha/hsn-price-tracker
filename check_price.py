@@ -12,7 +12,7 @@ PRODUCTOS = [
         "formato": "2kg",
         "sabor": "vainilla",
         "exacto": True,  # Solo "Vainilla", excluye "Vainilla Caribeña", etc.
-        "precio_objetivo": 55.00,
+        "precio_objetivo": 53.00,
     },
     {
         "nombre": "Evowhey Protein Sin Edulcorantes (2Kg, Vainilla)",
@@ -20,7 +20,7 @@ PRODUCTOS = [
         "formato": "2kg",
         "sabor": "vainilla",
         "exacto": True,  # <-- Cambiado de False a True
-        "precio_objetivo": 55.00,
+        "precio_objetivo": 53.00,
     },
     {
         "nombre": "Crema de arroz (3Kg, Sin sabor)",
@@ -28,7 +28,7 @@ PRODUCTOS = [
         "formato": "3kg",
         "sabor": "sin sabor",
         "exacto": False,
-        "precio_objetivo": 14.50,  # Cámbialo al precio que quieras esperar (ej. 13.50)
+        "precio_objetivo": 14.00,  # Cámbialo al precio que quieras esperar (ej. 13.50)
     },
 ]
 
