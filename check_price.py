@@ -19,7 +19,7 @@ PRODUCTOS = [
         "url": "https://www.hsnstore.com/marcas/sport-series/evowhey-protein-sin-edulcorantes",
         "formato": "2kg",
         "sabor": "vainilla",
-        "exacto": False,  # Captura "Vainilla - Sin edulcorantes" o "Vainilla"
+        "exacto": True,  # <-- Cambiado de False a True
         "precio_objetivo": 55.00,
     },
 ]
