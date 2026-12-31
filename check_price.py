@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 URL = "https://www.hsnstore.com/marcas/sport-series/evowhey-protein"
 FORMATO_BUSCADO = "2kg"
 SABOR_BUSCADO = "vainilla"
-PRECIO_OBJETIVO = 54.00  # Cambia este valor al precio máximo que quieres pagar
+PRECIO_OBJETIVO = 55.00  # Cambia este valor al precio máximo que quieres pagar
 
 EMAIL_DESTINO = os.environ["EMAIL_DESTINO"]
 EMAIL_REMITENTE = os.environ["EMAIL_REMITENTE"]
