@@ -11,13 +11,15 @@ PRODUCTOS = [
         "url": "https://www.hsnstore.com/marcas/sport-series/evowhey-protein",
         "formato": "2kg",
         "sabor": "vainilla",
+        "exacto": True,  # Solo "Vainilla", excluye "Vainilla Caribeña", etc.
         "precio_objetivo": 55.00,
     },
     {
-        "nombre": "Evowhey Protein Sin Edulcorantes (2Kg, Vainilla - Sin edulcorantes)",
+        "nombre": "Evowhey Protein Sin Edulcorantes (2Kg, Vainilla)",
         "url": "https://www.hsnstore.com/marcas/sport-series/evowhey-protein-sin-edulcorantes",
         "formato": "2kg",
-        "sabor": "vainilla - sin edulcorantes",
+        "sabor": "vainilla",
+        "exacto": False,  # Captura "Vainilla - Sin edulcorantes" o "Vainilla"
         "precio_objetivo": 55.00,
     },
 ]
@@ -32,7 +34,6 @@ def normalizar(texto: str) -> str:
 
 
 def extraer_objeto_envolvente(html: str, pos_clave: int) -> dict | None:
-    """Retrocede buscando el '{' de apertura que contiene 'optionPrices' y decodifica el JSON."""
     decoder = json.JSONDecoder()
     limite = max(0, pos_clave - 200000)
     pos = pos_clave
@@ -98,12 +99,26 @@ def obtener_precios_variantes(url: str) -> list[dict]:
                     resultados.append(
                         {
                             "id": prod_id,
+                            "etiquetas": etiquetas,
                             "variante": variante_str,
                             "precio": round(float(precio_raw), 2),
                         }
                     )
 
     return resultados
+
+
+def coincide_sabor(etiquetas: list[str], sabor_buscado: str, exacto: bool) -> bool:
+    sabor_norm = normalizar(sabor_buscado)
+    for et in etiquetas:
+        et_norm = normalizar(et)
+        if exacto:
+            if et_norm == sabor_norm:
+                return True
+        else:
+            if sabor_norm in et_norm:
+                return True
+    return False
 
 
 def enviar_alerta(alertas: list[dict]) -> None:
@@ -138,14 +153,13 @@ if __name__ == "__main__":
         print(f"Total variantes extraídas: {len(variantes)}")
 
         formato_norm = normalizar(prod["formato"])
-        sabor_norm = normalizar(prod["sabor"])
-
         objetivo_lista = [
             v
             for v in variantes
-            if formato_norm in normalizar(v["variante"])
-            and sabor_norm in normalizar(v["variante"])
+            if any(formato_norm in normalizar(e) for e in v["etiquetas"])
+            and coincide_sabor(v["etiquetas"], prod["sabor"], prod["exacto"])
         ]
+
         print(f"Coincidencias de variante: {len(objetivo_lista)}")
         for v in objetivo_lista:
             print(f"  -> {v['variante']} (ID {v['id']}): {v['precio']:.2f} €")
